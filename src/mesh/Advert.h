@@ -391,6 +391,18 @@ private:
         return millis() / 1000;
     }
 
+    // Appends the node name, cut on a UTF-8 boundary to fit the 32-byte appdata
+    uint8_t appendName(uint8_t* appdata, uint8_t pos) {
+        const char* name = identity->getNodeName();
+        uint8_t len = strlen(name);
+        if (len > 32 - pos) {
+            len = 32 - pos;
+            while (len > 0 && (name[len] & 0xC0) == 0x80) len--;
+        }
+        memcpy(&appdata[pos], name, len);
+        return pos + len;
+    }
+
     /**
      * Build appdata section
      * @param appdata Output buffer
@@ -431,12 +443,7 @@ private:
             }
 
             // Name
-            const char* name = identity->getNodeName();
-            uint8_t nameLen = strlen(name);
-            if (nameLen > 0 && nameLen < MC_NODE_NAME_MAX) {
-                memcpy(&appdata[pos], name, nameLen);
-                pos += nameLen;
-            }
+            pos = appendName(appdata, pos);
         } else {
             // Standard mode: appdata = [flags][location?][name]
             uint8_t flags = identity->getFlags();
@@ -466,17 +473,8 @@ private:
                 for (uint8_t i = 0; i < 32; i += 8) appdata[pos++] = (sensorData >> i) & 0xFF;
             }
 
-            // Name (if set), cut on a UTF-8 boundary to fit the 32-byte appdata
-            if (identity->getFlags() & MC_FLAG_HAS_NAME) {
-                const char* name = identity->getNodeName();
-                uint8_t nameLen = strlen(name);
-                if (nameLen > 32 - pos) {
-                    nameLen = 32 - pos;
-                    while (nameLen > 0 && (name[nameLen] & 0xC0) == 0x80) nameLen--;
-                }
-                memcpy(&appdata[pos], name, nameLen);
-                pos += nameLen;
-            }
+            // Name (if set)
+            if (identity->getFlags() & MC_FLAG_HAS_NAME) pos = appendName(appdata, pos);
         }
 
         return pos;

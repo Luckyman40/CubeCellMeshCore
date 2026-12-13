@@ -30,6 +30,11 @@ set sensor.interval 10     (1 à 240 minutes)
 
 La région limite le relais, pas la lecture : **les mesures circulent en clair**.
 
+**Les valeurs lues par Home Assistant ne sont pas authentifiées.** L'ADVERT est signé (Ed25519), mais les modèles
+Home Assistant ne peuvent pas vérifier la signature : ils se fient à la clé publique, qui est connue de tous.
+Quelqu'un à portée radio de l'observer, ou pouvant écrire sur le broker MQTT, peut injecter de fausses mesures
+ou rejouer d'anciennes. Ne pas utiliser ces valeurs pour une automatisation sensible (chauffage, alarme, hors-gel).
+
 ## Format des mesures
 
 Champs `feat1` (bits 0-15) et `feat2` (bits 16-31) de l'ADVERT, voir `src/mesh/SensorPayload.h`.
