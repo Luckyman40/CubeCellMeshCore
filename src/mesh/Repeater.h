@@ -783,6 +783,10 @@ public:
         return repeatEnabled && isRepeaterType();
     }
 
+    bool isSensorType() const {
+        return identity && (identity->getFlags() & MC_TYPE_MASK) == MC_TYPE_SENSOR;
+    }
+
     bool isRepeaterType() const {
         return !identity || (identity->getFlags() & MC_TYPE_MASK) == MC_TYPE_REPEATER;
     }
@@ -1262,6 +1266,7 @@ public:
 // CayenneLPP Data Types (used subset)
 #define LPP_ANALOG_INPUT        0x02  // 0.01 signed
 #define LPP_TEMPERATURE         0x67  // 103 - 0.1°C signed
+#define LPP_HUMIDITY          0x68  // 104 - 0.5 %RH unsigned
 #define LPP_BAROMETER         0x73  // 115 - 0.1 hPa unsigned
 #define LPP_VOLTAGE             0x74  // 116 - 0.01V unsigned (MeshCore)
 
@@ -1356,6 +1361,14 @@ public:
         buffer[cursor++] = LPP_TEMPERATURE;
         buffer[cursor++] = (val >> 8) & 0xFF;
         buffer[cursor++] = val & 0xFF;
+        return true;
+    }
+
+    bool addHumidity(uint8_t channel, uint8_t percent) {
+        if (cursor + 3 > maxSize) return false;
+        buffer[cursor++] = channel;
+        buffer[cursor++] = LPP_HUMIDITY;
+        buffer[cursor++] = percent * 2;
         return true;
     }
 

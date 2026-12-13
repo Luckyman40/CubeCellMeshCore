@@ -108,6 +108,8 @@ extern uint8_t autoAddMaxHops;  // 0=no limit, 1-64=max hops for auto-add contac
 // Timing
 //=============================================================================
 extern uint32_t bootTime;
+extern uint8_t sensorIntervalMin;  // 0 = default
+static inline uint32_t sensorIntervalMs() { return (sensorIntervalMin ? sensorIntervalMin : 10) * 60000UL; }
 extern uint32_t pendingAdvertTime;
 extern uint32_t activeReceiveStart;
 extern uint32_t preambleTimeMsec;

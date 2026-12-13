@@ -5,6 +5,8 @@ It joins an existing MeshCore network, forwards traffic and can be managed from 
 
 **Current release:** [v0.8.0](CHANGELOG.md#v080-2026-11-14) · **License:** MIT
 
+**Sensor node (BMP280/BME280, deep sleep, Home Assistant):** see [docs/SENSOR.md](docs/SENSOR.md).
+
 ## Features
 
 - **MeshCore repeater** — flood and direct routing, 1/2/3-byte path hashes, TRACE, duplicate cache, loop detection, region filtering, `flood.max` hop limit for ADVERTs

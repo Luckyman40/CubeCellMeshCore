@@ -215,6 +215,7 @@ private:
     uint32_t advertInterval;
     bool enabled;
     bool compatMode;  // MeshCore 1.11.0 compatibility mode (no flags byte)
+    uint32_t sensorData = 0xFFFFFFFF;
 
 public:
     AdvertGenerator() : identity(nullptr), timeSync(nullptr), lastAdvertTime(0),
@@ -364,6 +365,8 @@ public:
     /**
      * Build a "Zero Hop" ADVERT (DIRECT route, local announcement only)
      */
+    void setSensorData(uint32_t data) { sensorData = data; }
+
     bool buildZeroHop(MCPacket* pkt) {
         return build(pkt, MC_ROUTE_DIRECT);
     }
@@ -457,16 +460,25 @@ private:
                 appdata[pos++] = (lon >> 24) & 0xFF;
             }
 
-            // Name (if set)
+            // Feature fields: sensor readings (see SensorPayload.h)
+            if ((flags & MC_TYPE_MASK) == MC_TYPE_SENSOR) {
+                appdata[0] |= MC_FLAG_FEATURE1 | MC_FLAG_FEATURE2;
+                for (uint8_t i = 0; i < 32; i += 8) appdata[pos++] = (sensorData >> i) & 0xFF;
+            }
+
+            // Name (if set), cut on a UTF-8 boundary to fit the 32-byte appdata
             if (identity->getFlags() & MC_FLAG_HAS_NAME) {
                 const char* name = identity->getNodeName();
                 uint8_t nameLen = strlen(name);
-                if (nameLen > 0 && nameLen < MC_NODE_NAME_MAX) {
-                    memcpy(&appdata[pos], name, nameLen);
-                    pos += nameLen;
+                if (nameLen > 32 - pos) {
+                    nameLen = 32 - pos;
+                    while (nameLen > 0 && (name[nameLen] & 0xC0) == 0x80) nameLen--;
                 }
+                memcpy(&appdata[pos], name, nameLen);
+                pos += nameLen;
             }
         }
+
         return pos;
     }
 

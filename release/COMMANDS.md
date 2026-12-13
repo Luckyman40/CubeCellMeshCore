@@ -75,6 +75,8 @@ Commands marked **MeshCore** use the standard MeshCore CLI naming.
 | `sleep on\|off` | Enable/disable deep sleep |
 | `rxboost on\|off` | Enable/disable RX gain boost |
 | `nodetype chat\|repeater\|sensor` | Set node type (serial only); only `repeater` relays packets |
+| `set sensor.interval <1-240>` / `get sensor.interval` | Sensor send interval in minutes |
+| `set sensor.region <name\|off>` / `get sensor.region` | Region scope of sensor ADVERTs (see docs/SENSOR.md) |
 | `time <timestamp>` | Set Unix time manually (serial only) |
 
 ## Radio
@@ -281,6 +283,8 @@ These commands are only available via USB serial console, not remotely:
 | `contacts` | List known contacts |
 | `contact <hash>` | Show contact details and public key |
 | `nodetype chat\|repeater` | Set node type |
+| `set sensor.interval <1-240>` / `get sensor.interval` | Sensor send interval in minutes |
+| `set sensor.region <name\|off>` / `get sensor.region` | Region scope of sensor ADVERTs (see docs/SENSOR.md) |
 | `time <timestamp>` | Set Unix time |
 | `newid` | Generate new identity |
 | `get prv.key` | Export Ed25519 private key seed |

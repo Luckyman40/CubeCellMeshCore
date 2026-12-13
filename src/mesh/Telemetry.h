@@ -17,7 +17,8 @@ struct TelemetryData {
     uint16_t batteryMv;     // Battery voltage in mV
     int16_t temperature;    // 0.1 degC, valid if hasSensor
     uint32_t pressurePa;    // Pa, valid if hasSensor
-    bool hasSensor;         // BMP280 answered on last read
+    bool hasSensor;         // BMP280/BME280 answered on last read
+    int8_t humidity;        // %RH, -1 without a BME280
     uint32_t uptime;        // Uptime in seconds
     uint32_t rxCount;       // Packets received
     uint32_t txCount;       // Packets transmitted
@@ -115,7 +116,7 @@ public:
      */
     void readTemperature() {
         #ifdef CUBECELL
-        data.hasSensor = bmp280Read(data.temperature, data.pressurePa);
+        data.hasSensor = bmp280Read(data.temperature, data.pressurePa, data.humidity);
         #endif
     }
 
@@ -155,6 +156,7 @@ public:
     bool hasSensor() const { return data.hasSensor; }
     int16_t getTemperature() const { return data.temperature; }  // 0.1 degC
     uint32_t getPressurePa() const { return data.pressurePa; }
+    int8_t getHumidity() const { return data.humidity; }
 
     /**
      * Get uptime in seconds

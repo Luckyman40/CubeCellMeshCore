@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-// Minimal BMP280/BME280 driver (temperature + pressure), integer only to save Flash.
+// Minimal BMP280/BME280 driver (temperature, pressure, BME280 humidity), integer only to save Flash.
 // Compensation formulas: Bosch BMP280 datasheet, section 8.2.
 
 struct Bmp280Calib {
@@ -35,6 +35,18 @@ static inline uint32_t bmp280Pressure(const Bmp280Calib& c, int32_t adcP, int32_
     return (uint32_t)((int32_t)p + ((v1 + v2 + c.p7) >> 4));
 }
 
+struct Bme280HumCalib { uint8_t h1, h3; int16_t h2, h4, h5; int8_t h6; };
+
+// Returns relative humidity in %RH * 1024 (Bosch BME280 datasheet, section 4.2.3).
+static inline uint32_t bme280Humidity(const Bme280HumCalib& c, int32_t adcH, int32_t tFine) {
+    int32_t v = tFine - 76800;
+    v = ((((adcH << 14) - ((int32_t)c.h4 << 20) - ((int32_t)c.h5 * v)) + 16384) >> 15) *
+        (((((((v * c.h6) >> 10) * (((v * c.h3) >> 11) + 32768)) >> 10) + 2097152) * c.h2 + 8192) >> 14);
+    v -= ((((v >> 15) * (v >> 15)) >> 7) * c.h1) >> 4;
+    v = v < 0 ? 0 : (v > 419430400 ? 419430400 : v);
+    return (uint32_t)(v >> 12);
+}
+
 #ifdef CUBECELL
 #include <Wire.h>
 
@@ -47,30 +59,47 @@ static inline bool bmp280ReadRegs(uint8_t addr, uint8_t reg, uint8_t* buf, uint8
     return true;
 }
 
-static inline bool bmp280ReadAt(uint8_t addr, int16_t& deciC, uint32_t& pa) {
-    uint8_t id, d[6];
+static inline bool bmp280Write(uint8_t addr, uint8_t reg, uint8_t val) {
+    Wire.beginTransmission(addr);
+    Wire.write(reg);
+    Wire.write(val);
+    return Wire.endTransmission() == 0;
+}
+
+// humidity is -1 on a BMP280, which has no humidity sensor
+static inline bool bmp280ReadAt(uint8_t addr, int16_t& deciC, uint32_t& pa, int8_t& humidity) {
+    uint8_t id, d[8];
     Bmp280Calib c;
     if (!bmp280ReadRegs(addr, 0xD0, &id, 1) || (id != 0x58 && id != 0x60)) return false;
     if (!bmp280ReadRegs(addr, 0x88, (uint8_t*)&c, sizeof(c))) return false;
-    Wire.beginTransmission(addr);
-    Wire.write(0xF4);
-    Wire.write(0x25);  // x1 oversampling, forced mode: sensor sleeps again afterwards
-    if (Wire.endTransmission() != 0) return false;
-    delay(10);
-    if (!bmp280ReadRegs(addr, 0xF7, d, sizeof(d))) return false;
+    bool hasHum = (id == 0x60);
+    if (hasHum && !bmp280Write(addr, 0xF2, 0x01)) return false;  // humidity x1, latched by ctrl_meas
+    if (!bmp280Write(addr, 0xF4, 0x25)) return false;  // x1 oversampling, forced mode: sensor sleeps again
+    delay(12);
+    if (!bmp280ReadRegs(addr, 0xF7, d, hasHum ? 8 : 6)) return false;
     int32_t adcP = ((int32_t)d[0] << 12) | ((int32_t)d[1] << 4) | (d[2] >> 4);
     int32_t adcT = ((int32_t)d[3] << 12) | ((int32_t)d[4] << 4) | (d[5] >> 4);
     int32_t tFine;
     int32_t t = bmp280Temp(c, adcT, tFine);
     deciC = (int16_t)((t + (t < 0 ? -5 : 5)) / 10);
     pa = bmp280Pressure(c, adcP, tFine);
+    humidity = -1;
+    if (hasHum) {
+        uint8_t h1, e[7];
+        if (bmp280ReadRegs(addr, 0xA1, &h1, 1) && bmp280ReadRegs(addr, 0xE1, e, sizeof(e))) {
+            Bme280HumCalib hc = {h1, e[2], (int16_t)(e[0] | (e[1] << 8)),
+                                 (int16_t)(((int8_t)e[3] * 16) | (e[4] & 0x0F)),
+                                 (int16_t)(((int8_t)e[5] * 16) | (e[4] >> 4)), (int8_t)e[6]};
+            humidity = (int8_t)((bme280Humidity(hc, ((int32_t)d[6] << 8) | d[7], tFine) + 512) >> 10);
+        }
+    }
     return pa != 0;
 }
 
 // Probes both I2C addresses; false if no sensor answers.
-static inline bool bmp280Read(int16_t& deciC, uint32_t& pa) {
+static inline bool bmp280Read(int16_t& deciC, uint32_t& pa, int8_t& humidity) {
     Wire.begin();
-    bool ok = bmp280ReadAt(0x76, deciC, pa) || bmp280ReadAt(0x77, deciC, pa);
+    bool ok = bmp280ReadAt(0x76, deciC, pa, humidity) || bmp280ReadAt(0x77, deciC, pa, humidity);
     Wire.end();
     return ok;
 }

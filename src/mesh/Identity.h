@@ -15,13 +15,13 @@
 // EEPROM layout for identity (starts after NodeConfig)
 #define IDENTITY_EEPROM_OFFSET  128     // After NodeConfig (~112 bytes)
 #define IDENTITY_MAGIC          0x4D43  // "MC" for MeshCore
-#define IDENTITY_VERSION        2       // Version 2: 64-byte private key (orlp/ed25519)
+#define IDENTITY_VERSION        3       // Version 2: 64-byte private key (orlp/ed25519)
 
 // Key sizes - MeshCore compatible
 #define MC_PRIVATE_KEY_SIZE     64      // orlp/ed25519 uses 64-byte expanded private key
 #define MC_PUBLIC_KEY_SIZE      32
 #define MC_SIGNATURE_SIZE       64
-#define MC_NODE_NAME_MAX        16
+#define MC_NODE_NAME_MAX        28   // 27 bytes + NUL; an ADVERT shows 19 of them when it carries position and sensor data
 
 // Node type (lower 4 bits of flags byte) - mutually exclusive values
 #define MC_TYPE_MASK            0x0F
@@ -49,6 +49,20 @@ struct NodeIdentity {
     int32_t latitude;                       // Latitude * 1000000 (optional)
     int32_t longitude;                      // Longitude * 1000000 (optional)
     uint8_t reserved[8];                    // Reserved for future use
+};
+
+// Layout before the name grew from 16 to 28 bytes: read once to keep the keys across the upgrade
+#define IDENTITY_VERSION_OLD    2
+struct NodeIdentityOld {
+    uint16_t magic;
+    uint8_t version;
+    uint8_t privateKey[MC_PRIVATE_KEY_SIZE];
+    uint8_t publicKey[MC_PUBLIC_KEY_SIZE];
+    char nodeName[16];
+    uint8_t flags;
+    int32_t latitude;
+    int32_t longitude;
+    uint8_t reserved[8];
 };
 
 /**
@@ -132,6 +146,20 @@ public:
 
         if (identity.magic == IDENTITY_MAGIC &&
             identity.version == IDENTITY_VERSION) {
+            return true;
+        }
+
+        if (identity.magic == IDENTITY_MAGIC && identity.version == IDENTITY_VERSION_OLD) {
+            NodeIdentityOld old;
+            EEPROM.get(IDENTITY_EEPROM_OFFSET, old);
+            memset(&identity, 0, sizeof(identity));
+            memcpy(identity.privateKey, old.privateKey, sizeof(old.privateKey));
+            memcpy(identity.publicKey, old.publicKey, sizeof(old.publicKey));
+            memcpy(identity.nodeName, old.nodeName, sizeof(old.nodeName) - 1);
+            identity.flags = old.flags;
+            identity.latitude = old.latitude;
+            identity.longitude = old.longitude;
+            save();
             return true;
         }
 

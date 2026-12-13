@@ -571,6 +571,7 @@ bool processAuthenticatedRequest(MCPacket* pkt) {
                 if (telemetry.hasSensor()) {
                     lpp.addTemperatureDeci(2, telemetry.getTemperature());
                     lpp.addPressurePa(2, telemetry.getPressurePa());
+                    if (telemetry.getHumidity() >= 0) lpp.addHumidity(2, telemetry.getHumidity());
                 }
                 // Node count as analog input (channel 3) - integer
                 lpp.addAnalogInputInt(3, (int16_t)seenNodes.getCount());

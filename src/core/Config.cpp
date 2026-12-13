@@ -70,6 +70,8 @@ void loadConfig() {
         alertEnabled = config.alertEnabled;
         memcpy(alertDestPubKey, config.alertDestPubKey, REPORT_PUBKEY_SIZE);
 
+        sensorIntervalMin = config.sensorIntervalMin;
+
         // Load loop detection mode
         loopDetectMode = config.loopDetectMode;
         if (loopDetectMode > LOOP_DETECT_STRICT) loopDetectMode = LOOP_DETECT_STRICT;
@@ -155,7 +157,7 @@ void saveConfig() {
     uint32_t advMs = advertGen.getInterval();
     config.advertIntervalMin = (advMs / 60000UL) > 255 ? 255 : (uint8_t)(advMs / 60000UL);
     config.floodAdvertHrs = floodAdvertIntervalMs > 0 ? (uint8_t)(floodAdvertIntervalMs / 3600000UL) : 0;
-    config.reserved1 = 0;
+    config.sensorIntervalMin = sensorIntervalMin;
 
     EEPROM.put(0, config);
     if (EEPROM.commit()) {
@@ -183,6 +185,8 @@ void resetConfig() {
     // Reset node alert settings
     alertEnabled = defaultConfig.alertEnabled;
     memset(alertDestPubKey, 0, REPORT_PUBKEY_SIZE);
+
+    sensorIntervalMin = 0;
 
     // Reset loop detection mode
     loopDetectMode = defaultConfig.loopDetectMode;

@@ -30,6 +30,7 @@ private:
     void deriveKey(const char* name, uint8_t* key) {
         SHA256 sha;
         sha.reset();
+        if (name[0] != '#' && name[0] != '$') sha.update("#", 1);  // official MeshCore hashes "#name"
         sha.update(name, strlen(name));
         uint8_t hash[32];
         sha.finalize(hash, sizeof(hash));
@@ -63,6 +64,11 @@ public:
     uint8_t getCount() const { return _count; }
     const RegionEntry* getEntry(uint8_t i) const {
         return (i < _count) ? &_entries[i] : nullptr;
+    }
+
+    // Transport code that scopes an outgoing packet to entry i
+    uint16_t scopeCode(uint8_t i, const MCPacket* pkt) {
+        return calcTransportCode(_entries[i].key, pkt);
     }
 
     // Find region matching packet transport codes

@@ -100,8 +100,37 @@ void setup() {
     LOG(TAG_INFO " Boot %ds\n\r", BOOT_SAFE_PERIOD_MS / 1000);
 }
 
+// Sends the sensor ADVERT when due: 5 s after boot, then every sensor.interval
+static bool sensorDue() {
+    static bool sent = false;
+    static uint32_t last = 0;
+    if (sent ? (millis() - last < sensorIntervalMs()) : (millis() - bootTime < 5000)) return false;
+    sent = true;
+    last = millis();
+    return true;
+}
+
 void loop() {
     feedWatchdog();
+
+    // Sensor node, once the boot window is over: radio and CPU asleep between two sends.
+    // The watchdog interrupt wakes the CPU every ~2 s to check the schedule.
+    if (repeaterHelper.isSensorType() && deepSleepEnabled && millis() - bootTime >= BOOT_SAFE_PERIOD_MS) {
+        static bool radioAsleep = false;
+        if (sensorDue()) {
+            radio.standby();
+            radioAsleep = false;
+            sendAdvert(true);
+        }
+        if (!radioAsleep) {
+            ledOff();
+            radio.sleep(true);  // warm start: keeps the radio configuration
+            radioAsleep = true;
+        }
+        enterDeepSleep();
+        return;
+    }
+    if (repeaterHelper.isSensorType() && sensorDue()) sendAdvert(true);
 
     // Auto-expire temporary radio settings
     // Use signed subtraction to handle millis() wraparound correctly
@@ -296,7 +325,7 @@ void loop() {
 
         // LED off between events, with a short periodic status flash
         ledOff();
-        ledStatusFlash(timeSync.isSynchronized());
+        if (!repeaterHelper.isSensorType()) ledStatusFlash(timeSync.isSynchronized());
 
         // Skip deep sleep during boot safe period (allows serial commands)
         bool inBootSafe = (millis() - bootTime) < BOOT_SAFE_PERIOD_MS;

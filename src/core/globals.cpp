@@ -87,6 +87,7 @@ uint8_t autoAddMaxHops = 0;  // Default: no limit
 // Timing
 //=============================================================================
 uint32_t bootTime = 0;
+uint8_t sensorIntervalMin = 0;
 uint32_t pendingAdvertTime = 0;
 uint32_t activeReceiveStart = 0;
 uint32_t preambleTimeMsec = 50;

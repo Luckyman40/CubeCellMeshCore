@@ -1,6 +1,7 @@
 #include "../main.h"
 #include "../core/Led.h"
 #include "../core/Config.h"
+#include "SensorPayload.h"
 
 
 //=============================================================================
@@ -116,7 +117,22 @@ void sendAdvert(bool flood) {
     MCPacket pkt;
     bool success;
 
-    if (flood) {
+    if (repeaterHelper.isSensorType()) {
+        // A sensor never floods the whole mesh: region-scoped flood if a region is set, else zero hop
+        telemetry.update();
+        static uint8_t count = 0;
+        bool battery = (count == 0);  // one ADVERT in 6 carries the battery instead of the pressure
+        count = (count + 1) % 6;
+        advertGen.setSensorData(sensorPack(telemetry.hasSensor(), telemetry.getTemperature(),
+            telemetry.getHumidity(), telemetry.getPressurePa(), telemetry.getBatteryMv(), battery));
+        flood = regionMap.getCount() > 0;
+        success = flood ? advertGen.buildFlood(&pkt) : advertGen.buildZeroHop(&pkt);
+        if (success && flood) {
+            pkt.header.set(MC_ROUTE_TRANSPORT_FLOOD, MC_PAYLOAD_ADVERT, MC_PAYLOAD_VER_1);
+            pkt.transport_codes[0] = regionMap.scopeCode(0, &pkt);
+            pkt.transport_codes[1] = 0;
+        }
+    } else if (flood) {
         success = advertGen.buildFlood(&pkt);
     } else {
         success = advertGen.buildZeroHop(&pkt);
@@ -130,6 +146,16 @@ void sendAdvert(bool flood) {
     LOG(TAG_ADVERT " %s %s\n\r",
         flood ? "flood" : "local",
         nodeIdentity.getNodeName());
+
+    #ifndef SILENT
+    if (repeaterHelper.isSensorType()) {  // raw packet, to check the Home Assistant templates
+        uint8_t raw[MC_RX_BUFFER_SIZE];
+        uint16_t n = pkt.serialize(raw, sizeof(raw));
+        Serial.print("[S] raw ");
+        for (uint16_t i = 0; i < n; i++) Serial.printf("%02x", raw[i]);
+        Serial.print("\r\n");
+    }
+    #endif
 
     // Add to packet cache so we don't re-forward our own ADVERT
     uint32_t id = getPacketId(&pkt);
@@ -372,6 +398,8 @@ void healthCheck() {
 }
 
 void checkAdvertBeacon() {
+    if (repeaterHelper.isSensorType()) return;  // sensors send on their own schedule (sensorTick)
+
     // Check for pending ADVERT after time sync
     // Use signed subtraction to handle millis() wraparound correctly
     if (pendingAdvertTime > 0 && (int32_t)(millis() - pendingAdvertTime) >= 0) {

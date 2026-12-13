@@ -139,6 +139,7 @@ static bool dispatchSharedCommand(const char* cmd, CmdCtx& ctx, bool isAdmin) {
             int16_t t = telemetry.getTemperature();
             int16_t a = t < 0 ? -t : t;
             CP("T:%s%d.%dC P:%luPa\n", t < 0 ? "-" : "", a / 10, a % 10, telemetry.getPressurePa());
+            if (telemetry.getHumidity() >= 0) CP("H:%d%%\n", telemetry.getHumidity());
         } else {
             CP("BMP280: none\n");
         }
@@ -471,10 +472,10 @@ static bool dispatchSharedCommand(const char* cmd, CmdCtx& ctx, bool isAdmin) {
     }
     else if (strncmp(cmd, "set name ", 9) == 0 || strncmp(cmd, "name ", 5) == 0) {
         const char* n = strncmp(cmd, "set name ", 9) == 0 ? cmd + 9 : cmd + 5;
-        if (strlen(n) > 0 && strlen(n) < 16) {
+        if (strlen(n) > 0 && strlen(n) < MC_NODE_NAME_MAX) {
             nodeIdentity.setNodeName(n); nodeIdentity.save();
             CP("OK");
-        } else CP("E:1-15\n");
+        } else CP("E:1-27\n");
     }
     else if (strcmp(cmd, "name") == 0) {
         CP("Name:%s\n", nodeIdentity.getNodeName());
@@ -508,6 +509,31 @@ static bool dispatchSharedCommand(const char* cmd, CmdCtx& ctx, bool isAdmin) {
             setupRadio(); startReceive(); calculateTimings();
             CP("freq=%lu.%03lu\n", freqM/1000, freqM%1000);
         } else CP("E:freq\n");
+    }
+    else if (strncmp(cmd, "set sensor.interval ", 20) == 0) {
+        uint32_t minutes = strtoul(cmd + 20, NULL, 10);
+        if (minutes >= 1 && minutes <= 240) {
+            sensorIntervalMin = minutes;
+            saveConfig();
+            CP("OK");
+        } else CP("E:1-240");
+    }
+    else if (strcmp(cmd, "get sensor.interval") == 0) {
+        CP("> %lu", sensorIntervalMs() / 60000UL);
+    }
+    else if (strncmp(cmd, "set sensor.region ", 18) == 0) {
+        const char* name = cmd + 18;
+        if (*name == '#') name++;
+        if (strcmp(name, "off") == 0) {
+            regionMap.clear();
+            CP(regionMap.save() ? "OK" : "E:save");
+        } else if (strlen(name) >= 1 && strlen(name) < REGION_SAVE_NAME_LEN) {
+            regionMap.clear();
+            CP(regionMap.put(name) && regionMap.save() ? "OK" : "E:save");
+        } else CP("E:1-11");
+    }
+    else if (strcmp(cmd, "get sensor.region") == 0) {
+        CP("> %s", regionMap.getCount() > 0 ? regionMap.getEntry(0)->name : "off");
     }
     else if (strncmp(cmd, "set advert.interval ", 20) == 0) {
         uint32_t minutes = strtoul(cmd + 20, NULL, 10);
@@ -907,6 +933,10 @@ void processCommand(char* cmd) {
     else if (strcmp(cmd, "password") == 0) {
         LOG_RAW("A:%s G:%s\n\r",
             sessionManager.getAdminPassword(), sessionManager.getGuestPassword());
+    }
+    else if ((strncmp(cmd, "password admin ", 15) == 0 || strncmp(cmd, "password guest ", 15) == 0)
+             && strlen(cmd + 15) >= CONFIG_PASSWORD_LEN) {
+        LOG_RAW("E:password 15 max\n\r");  // would be silently cut and never match
     }
     else if (strncmp(cmd, "password admin ", 15) == 0) {
         sessionManager.setAdminPassword(cmd + 15); saveConfig();

@@ -62,7 +62,7 @@ struct NodeConfig {
     uint8_t maxFloodHops;       // 0=default(8), 1-15=max flood hops
     uint8_t advertIntervalMin;  // 0=default(5), 1-240=advert interval in minutes
     uint8_t floodAdvertHrs;     // 0=auto, 3-48=flood advert interval in hours
-    uint8_t reserved1;          // Reserved for future use
+    uint8_t sensorIntervalMin;  // 0=default(10), 1-240 = sensor send interval in minutes
 };
 #endif
 
