@@ -15,7 +15,7 @@
 // EEPROM layout for identity (starts after NodeConfig)
 #define IDENTITY_EEPROM_OFFSET  128     // After NodeConfig (~112 bytes)
 #define IDENTITY_MAGIC          0x4D43  // "MC" for MeshCore
-#define IDENTITY_VERSION        3       // Version 2: 64-byte private key (orlp/ed25519)
+#define IDENTITY_VERSION        3       // 3: 28-byte name (version 2: 64-byte private key, orlp/ed25519)
 
 // Key sizes - MeshCore compatible
 #define MC_PRIVATE_KEY_SIZE     64      // orlp/ed25519 uses 64-byte expanded private key
