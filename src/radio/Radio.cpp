@@ -135,26 +135,28 @@ uint32_t calcTxJitter(uint32_t airtimeMs) {
 }
 
 bool isActivelyReceiving() {
-    uint16_t irq = radio.getIrqStatus();
-    bool detected = (irq & (RADIOLIB_SX126X_IRQ_HEADER_VALID |
-                            RADIOLIB_SX126X_IRQ_PREAMBLE_DETECTED));
-
-    if (detected) {
-        uint32_t now = millis();
-        if (activeReceiveStart == 0) {
-            activeReceiveStart = now;
-        } else if ((now - activeReceiveStart > 2 * preambleTimeMsec) &&
-                   !(irq & RADIOLIB_SX126X_IRQ_HEADER_VALID)) {
-            // False preamble detection
-            activeReceiveStart = 0;
-            return false;
-        } else if (now - activeReceiveStart > maxPacketTimeMsec) {
-            // Timeout, should have received by now
-            activeReceiveStart = 0;
-            return false;
-        }
+    uint16_t irq = radio.getIrqStatus() & (RADIOLIB_SX126X_IRQ_HEADER_VALID |
+                                           RADIOLIB_SX126X_IRQ_PREAMBLE_DETECTED);
+    if (!irq) {
+        activeReceiveStart = 0;
+        return false;
     }
-    return detected;
+
+    uint32_t now = millis();
+    if (activeReceiveStart == 0) {
+        activeReceiveStart = now;
+        return true;
+    }
+
+    // No header after 3 preamble times (senders may use 32 symbols, we assume 16),
+    // or packet longer than the longest possible one: false detection.
+    uint32_t limit = (irq & RADIOLIB_SX126X_IRQ_HEADER_VALID) ? maxPacketTimeMsec : 3 * preambleTimeMsec;
+    if (now - activeReceiveStart <= limit) return true;
+
+    // These bits latch: without clearing them the channel would look busy until the next packet
+    radio.clearIrqStatus(irq);
+    activeReceiveStart = 0;
+    return false;
 }
 
 void feedWatchdog() {

@@ -82,6 +82,8 @@ static inline int cmdVsnprintf(char* buf, size_t n, const char* fmt, va_list ap)
     return _vsnprintf(cmdOutBuf, buf, n, fmt, ap);
 }
 
+static bool serialReplyStart = false;  // official MeshCore serial replies start with "  -> "
+
 static void cmdPrint(CmdCtx* ctx, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 static void cmdPrint(CmdCtx* ctx, const char* fmt, ...) {
     va_list ap;
@@ -92,6 +94,7 @@ static void cmdPrint(CmdCtx* ctx, const char* fmt, ...) {
     } else {
         #ifndef SILENT
         static char tmp[96];
+        if (serialReplyStart) { Serial.print("  -> "); serialReplyStart = false; }
         cmdVsnprintf(tmp, sizeof(tmp), fmt, ap);
         Serial.print(tmp);
         #endif
@@ -132,6 +135,13 @@ static bool dispatchSharedCommand(const char* cmd, CmdCtx& ctx, bool isAdmin) {
     else if (strcmp(cmd, "telemetry") == 0) {
         telemetry.update();
         CP("Batt:%dmV(%d%%) Up:%lus\n", telemetry.getBatteryMv(), telemetry.getBatteryPercent(), millis() / 1000);
+        if (telemetry.hasSensor()) {
+            int16_t t = telemetry.getTemperature();
+            int16_t a = t < 0 ? -t : t;
+            CP("T:%s%d.%dC P:%luPa\n", t < 0 ? "-" : "", a / 10, a % 10, telemetry.getPressurePa());
+        } else {
+            CP("BMP280: none\n");
+        }
     }
     else if (strcmp(cmd, "nodes") == 0 || strncmp(cmd, "nodes ", 6) == 0) {
         uint8_t count = seenNodes.getCount();
@@ -231,7 +241,11 @@ static bool dispatchSharedCommand(const char* cmd, CmdCtx& ctx, bool isAdmin) {
             ps.numRecvPackets, ps.numSentPackets,
             ps.numRecvFlood, ps.numSentFlood, ps.numRecvDirect, ps.numSentDirect);
     }
-    else if (strcmp(cmd, "radio") == 0 || strcmp(cmd, "get radio") == 0) {
+    else if (strcmp(cmd, "get radio") == 0) {
+        uint32_t fM = (uint32_t)(MC_FREQUENCY * 1000); uint32_t bT = (uint32_t)(MC_BANDWIDTH * 10);
+        CP("> %lu.%03lu,%lu.%lu,%d,%d", fM/1000, fM%1000, bT/10, bT%10, MC_SPREADING, MC_CODING_RATE);
+    }
+    else if (strcmp(cmd, "radio") == 0) {
         { uint32_t fM = (uint32_t)(MC_FREQUENCY * 1000); uint32_t bT = (uint32_t)(MC_BANDWIDTH * 10);
         CP("%lu.%03lu BW%lu.%lu SF%d CR%d %ddBm\n", fM/1000, fM%1000, bT/10, bT%10, MC_SPREADING, MC_CODING_RATE, MC_TX_POWER); }
         if (tempRadioActive) {
@@ -345,19 +359,19 @@ static bool dispatchSharedCommand(const char* cmd, CmdCtx& ctx, bool isAdmin) {
         CP("PS:%d\n", powerSaveMode);
     }
     else if (strcmp(cmd, "get name") == 0) {
-        CP("Name:%s\n", nodeIdentity.getNodeName());
+        CP("> %s", nodeIdentity.getNodeName());
     }
     else if (strcmp(cmd, "get lat") == 0) {
         if (nodeIdentity.hasLocation()) {
             int32_t lat = nodeIdentity.getLatitude();
-            CP("%ld.%06ld\n", lat/1000000, abs(lat%1000000));
-        } else CP("0\n");
+            CP("> %ld.%06ld", lat/1000000, abs(lat%1000000));
+        } else CP("> 0");
     }
     else if (strcmp(cmd, "get lon") == 0) {
         if (nodeIdentity.hasLocation()) {
             int32_t lon = nodeIdentity.getLongitude();
-            CP("%ld.%06ld\n", lon/1000000, abs(lon%1000000));
-        } else CP("0\n");
+            CP("> %ld.%06ld", lon/1000000, abs(lon%1000000));
+        } else CP("> 0");
     }
     else if (strcmp(cmd, "get freq") == 0) {
         uint32_t fM = tempRadioActive ? (uint32_t)(tempFrequency * 1000) : (uint32_t)(MC_FREQUENCY * 1000);
@@ -459,7 +473,7 @@ static bool dispatchSharedCommand(const char* cmd, CmdCtx& ctx, bool isAdmin) {
         const char* n = strncmp(cmd, "set name ", 9) == 0 ? cmd + 9 : cmd + 5;
         if (strlen(n) > 0 && strlen(n) < 16) {
             nodeIdentity.setNodeName(n); nodeIdentity.save();
-            CP("name=%s\n", n);
+            CP("OK");
         } else CP("E:1-15\n");
     }
     else if (strcmp(cmd, "name") == 0) {
@@ -470,7 +484,7 @@ static bool dispatchSharedCommand(const char* cmd, CmdCtx& ctx, bool isAdmin) {
         if (parseFixed6(cmd + 8, &latE6) && latE6 >= -90000000 && latE6 <= 90000000) {
             int32_t lonE6 = nodeIdentity.hasLocation() ? nodeIdentity.getLongitude() : 0;
             nodeIdentity.setLocationInt(latE6, lonE6); nodeIdentity.save();
-            CP("lat=%ld.%06ld\n", latE6/1000000, abs(latE6%1000000));
+            CP("OK");
         } else CP("E:lat\n");
     }
     else if (strncmp(cmd, "set lon ", 8) == 0) {
@@ -478,7 +492,7 @@ static bool dispatchSharedCommand(const char* cmd, CmdCtx& ctx, bool isAdmin) {
         if (parseFixed6(cmd + 8, &lonE6) && lonE6 >= -180000000 && lonE6 <= 180000000) {
             int32_t latE6 = nodeIdentity.hasLocation() ? nodeIdentity.getLatitude() : 0;
             nodeIdentity.setLocationInt(latE6, lonE6); nodeIdentity.save();
-            CP("lon=%ld.%06ld\n", lonE6/1000000, abs(lonE6%1000000));
+            CP("OK");
         } else CP("E:lon\n");
     }
     else if (strncmp(cmd, "set freq ", 9) == 0) {
@@ -879,6 +893,11 @@ void processCommand(char* cmd) {
         nodeIdentity.setFlags(flags); nodeIdentity.save();
         LOG_RAW("Type: CHAT 0x%02X\n\r", flags);
     }
+    else if (strcmp(cmd, "nodetype sensor") == 0) {
+        uint8_t flags = (nodeIdentity.getFlags() & 0xF0) | MC_TYPE_SENSOR;
+        nodeIdentity.setFlags(flags); nodeIdentity.save();
+        LOG_RAW("Type: SENSOR 0x%02X\n\r", flags);
+    }
     else if (strcmp(cmd, "nodetype repeater") == 0) {
         uint8_t flags = nodeIdentity.getFlags();
         flags = (flags & 0xF0) | MC_TYPE_REPEATER;
@@ -970,14 +989,18 @@ void processCommand(char* cmd) {
 void checkSerial() {
     while (Serial.available()) {
         char c = Serial.read();
+        bootTime = millis();  // typing keeps the board out of deep sleep for another BOOT_SAFE_PERIOD_MS
         if (c == '\n' || c == '\r') {
             if (cmdPos > 0) {
                 cmdBuffer[cmdPos] = '\0';
+                Serial.print("\r\n");
+                serialReplyStart = true;
                 processCommand(cmdBuffer);
                 cmdPos = 0;
             }
         } else if (cmdPos < sizeof(cmdBuffer) - 1) {
             cmdBuffer[cmdPos++] = c;
+            Serial.write(c);  // echo, like official MeshCore
         }
     }
 }
@@ -1006,6 +1029,13 @@ void checkSerial() {
 uint16_t processRemoteCommand(const char* cmd, char* response, uint16_t maxLen, bool isAdmin) {
     CmdCtx ctx = { response, 0, maxLen };
 
+    // Companion apps tag each command "NN|" and drop replies that do not echo the tag
+    if (strlen(cmd) > 4 && cmd[2] == '|' && maxLen > 3) {
+        memcpy(response, cmd, 3);
+        ctx.len = 3;
+        cmd += 3;
+    }
+
     // Try shared dispatcher first
     if (dispatchSharedCommand(cmd, ctx, isAdmin)) {
         // Handle reboot for remote
@@ -1029,7 +1059,12 @@ uint16_t processRemoteCommand(const char* cmd, char* response, uint16_t maxLen, 
     } while(0)
 
     // Remote-only admin commands
-    if (strncmp(cmd, "password ", 9) == 0) {
+    if (strncmp(cmd, "time ", 5) == 0) {
+        uint32_t ts = strtoul(cmd + 5, NULL, 10);
+        if (ts > 1577836800) { timeSync.setTime(ts); RESP_APPEND("OK - clock set"); }
+        else RESP_APPEND("Error, bad time");
+    }
+    else if (strncmp(cmd, "password ", 9) == 0) {
         const char* pwd = cmd + 9;
         if (strlen(pwd) > 0 && strlen(pwd) <= 15) {
             sessionManager.setAdminPassword(pwd); saveConfig();

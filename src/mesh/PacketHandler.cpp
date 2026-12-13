@@ -221,7 +221,7 @@ bool processDiscoverRequest(MCPacket* pkt) {
 
     // Check if repeater type is requested (bit 1 = repeater)
     // ADV_TYPE: 0=unknown, 1=client, 2=repeater, 3=room
-    if (!(typeFilter & (1 << MC_TYPE_REPEATER))) {
+    if (!repeaterHelper.isRepeaterType() || !(typeFilter & (1 << MC_TYPE_REPEATER))) {
         return false;  // Repeater not requested
     }
 
@@ -410,11 +410,15 @@ bool processTxtMsgCLI(MCPacket* pkt) {
     uint8_t responseData[128];
     uint16_t responseLen = 0;
 
-    // Echo back the request timestamp (for correlation)
-    responseData[responseLen++] = timestamp & 0xFF;
-    responseData[responseLen++] = (timestamp >> 8) & 0xFF;
-    responseData[responseLen++] = (timestamp >> 16) & 0xFF;
-    responseData[responseLen++] = (timestamp >> 24) & 0xFF;
+    LOG(TAG_AUTH " Reply: %.*s\n\r", cliLen, cliResponse);
+
+    // Reply timestamp must differ from the request's, or the app's CLI view hides it
+    uint32_t replyTs = timeSync.getTimestamp();
+    if (replyTs == timestamp) replyTs++;
+    responseData[responseLen++] = replyTs & 0xFF;
+    responseData[responseLen++] = (replyTs >> 8) & 0xFF;
+    responseData[responseLen++] = (replyTs >> 16) & 0xFF;
+    responseData[responseLen++] = (replyTs >> 24) & 0xFF;
 
     // Response type: TXT_TYPE_CLI (0x01) in upper 6 bits
     responseData[responseLen++] = (TXT_TYPE_CLI << 2) | 0;
@@ -563,8 +567,11 @@ bool processAuthenticatedRequest(MCPacket* pkt) {
                 CayenneLPP lpp(&responseData[responseLen], sizeof(responseData) - responseLen);
                 // Battery voltage (channel 1) - integer mV
                 lpp.addVoltageMv(1, telemetry.getBatteryMv());
-                // Temperature (channel 2) - integer Celsius
-                lpp.addTemperatureInt(2, telemetry.getTemperature());
+                // Temperature + pressure (channel 2), only if the BMP280 answered
+                if (telemetry.hasSensor()) {
+                    lpp.addTemperatureDeci(2, telemetry.getTemperature());
+                    lpp.addPressurePa(2, telemetry.getPressurePa());
+                }
                 // Node count as analog input (channel 3) - integer
                 lpp.addAnalogInputInt(3, (int16_t)seenNodes.getCount());
                 // Uptime as analog input in hours (channel 4) - integer
@@ -780,6 +787,7 @@ bool processAnonRequest(MCPacket* pkt) {
     );
 
     if (pwdLen == 0) {
+        LOG(TAG_AUTH " ANON decrypt fail\n\r");
         return false;
     }
 
@@ -860,6 +868,8 @@ void processReceivedPacket(MCPacket* pkt) {
 
     // Handle ANON_REQ (login request)
     if (pkt->header.getPayloadType() == MC_PAYLOAD_ANON_REQ) {
+        LOG(TAG_AUTH " ANON dst=%02X me=%02X tc=%04X\n\r",
+            pkt->payload[0], nodeIdentity.getNodeHash(), pkt->transport_codes[0]);
         if (pkt->payloadLen >= 51 && pkt->payload[0] == nodeIdentity.getNodeHash()) {
             // Rate limit login attempts
             if (!repeaterHelper.allowLogin()) {

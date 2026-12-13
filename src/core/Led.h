@@ -17,7 +17,7 @@ void initLed();
 void ledVextOn();
 void ledRxOn();
 void ledTxOn();
-void ledRedSolid();
+void ledStatusFlash(bool synced);
 void ledGreenBlink();
 void ledBlueDoubleBlink();
 void ledOff();

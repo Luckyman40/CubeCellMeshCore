@@ -74,7 +74,7 @@ Commands marked **MeshCore** use the standard MeshCore CLI naming.
 | `powersaving off` | Set power save mode 0 (performance) **MeshCore** |
 | `sleep on\|off` | Enable/disable deep sleep |
 | `rxboost on\|off` | Enable/disable RX gain boost |
-| `nodetype chat\|repeater` | Set node type (serial only) |
+| `nodetype chat\|repeater\|sensor` | Set node type (serial only); only `repeater` relays packets |
 | `time <timestamp>` | Set Unix time manually (serial only) |
 
 ## Radio

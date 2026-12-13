@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include "Bmp280.h"
 
 /**
  * CubeCell Telemetry Module
@@ -14,7 +15,9 @@
  */
 struct TelemetryData {
     uint16_t batteryMv;     // Battery voltage in mV
-    int8_t temperature;     // Temperature in Celsius
+    int16_t temperature;    // 0.1 degC, valid if hasSensor
+    uint32_t pressurePa;    // Pa, valid if hasSensor
+    bool hasSensor;         // BMP280 answered on last read
     uint32_t uptime;        // Uptime in seconds
     uint32_t rxCount;       // Packets received
     uint32_t txCount;       // Packets transmitted
@@ -108,18 +111,11 @@ public:
     }
 
     /**
-     * Read internal temperature
-     * Note: CubeCell doesn't have a built-in temp sensor easily accessible
-     * This is a placeholder for future implementation or external sensor
+     * Read temperature and pressure from the external BMP280
      */
     void readTemperature() {
         #ifdef CUBECELL
-        // CubeCell doesn't expose internal temp easily
-        // Placeholder: estimate based on chip characteristics
-        // In real implementation, add external sensor (DS18B20, etc.)
-        data.temperature = 25; // Default room temp
-        #else
-        data.temperature = 25;
+        data.hasSensor = bmp280Read(data.temperature, data.pressurePa);
         #endif
     }
 
@@ -156,12 +152,9 @@ public:
         return (uint8_t)(((data.batteryMv - 3300) * 100) / 900);
     }
 
-    /**
-     * Get temperature in Celsius
-     */
-    int8_t getTemperature() const {
-        return data.temperature;
-    }
+    bool hasSensor() const { return data.hasSensor; }
+    int16_t getTemperature() const { return data.temperature; }  // 0.1 degC
+    uint32_t getPressurePa() const { return data.pressurePa; }
 
     /**
      * Get uptime in seconds

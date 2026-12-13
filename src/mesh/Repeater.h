@@ -779,7 +779,12 @@ public:
      * Check if repeating is enabled
      */
     bool isRepeatEnabled() const {
-        return repeatEnabled;
+        // Only a node of type repeater relays: 'nodetype sensor' turns forwarding off, persistently
+        return repeatEnabled && isRepeaterType();
+    }
+
+    bool isRepeaterType() const {
+        return !identity || (identity->getFlags() & MC_TYPE_MASK) == MC_TYPE_REPEATER;
     }
 
     /**
@@ -1257,6 +1262,7 @@ public:
 // CayenneLPP Data Types (used subset)
 #define LPP_ANALOG_INPUT        0x02  // 0.01 signed
 #define LPP_TEMPERATURE         0x67  // 103 - 0.1°C signed
+#define LPP_BAROMETER         0x73  // 115 - 0.1 hPa unsigned
 #define LPP_VOLTAGE             0x74  // 116 - 0.01V unsigned (MeshCore)
 
 class CayenneLPP {
@@ -1341,16 +1347,27 @@ public:
     }
 
     /**
-     * Add temperature from integer Celsius (no float)
-     * @param channel Channel number
-     * @param celsius Temperature in integer Celsius
+     * Add temperature from 0.1 degC (LPP unit, no float)
      */
-    bool addTemperatureInt(uint8_t channel, int8_t celsius) {
+    bool addTemperatureDeci(uint8_t channel, int16_t val) {
         if (cursor + 4 > maxSize) return false;
 
-        int16_t val = (int16_t)celsius * 10;  // LPP unit is 0.1C
         buffer[cursor++] = channel;
         buffer[cursor++] = LPP_TEMPERATURE;
+        buffer[cursor++] = (val >> 8) & 0xFF;
+        buffer[cursor++] = val & 0xFF;
+        return true;
+    }
+
+    /**
+     * Add barometric pressure from Pa (LPP unit is 0.1 hPa)
+     */
+    bool addPressurePa(uint8_t channel, uint32_t pa) {
+        if (cursor + 4 > maxSize) return false;
+
+        uint16_t val = pa / 10;
+        buffer[cursor++] = channel;
+        buffer[cursor++] = LPP_BAROMETER;
         buffer[cursor++] = (val >> 8) & 0xFF;
         buffer[cursor++] = val & 0xFF;
         return true;

@@ -53,15 +53,22 @@ void ledTxOn() {
 #endif
 }
 
-void ledRedSolid() {
+// Short heartbeat instead of a solid LED: red every 10 s without time sync, cyan every 30 s once synced.
+// The watchdog interrupt wakes the board from deep sleep often enough (~2 s) to drive it.
+void ledStatusFlash(bool synced) {
+    static uint32_t last = 0;
+    if (millis() - last < (synced ? 30000UL : 10000UL)) return;
+    last = millis();
 #ifdef MC_SIGNAL_NEOPIXEL
     ledVextOn();
-    pixels.setPixelColor(0, pixels.Color(16, 0, 0));  // Red
+    pixels.setPixelColor(0, synced ? pixels.Color(0, 8, 8) : pixels.Color(16, 0, 0));
     pixels.show();
 #endif
 #ifdef MC_SIGNAL_GPIO13
     digitalWrite(GPIO13, HIGH);
 #endif
+    delay(20);
+    ledOff();
 }
 
 void ledGreenBlink() {

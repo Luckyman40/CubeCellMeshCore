@@ -222,7 +222,6 @@ void loop() {
             }
             LOG(TAG_TX " Wait %lums\n\r", txDelay);
 
-            activeReceiveStart = 0;
             uint32_t start = millis();
             bool aborted = false;
 
@@ -295,12 +294,9 @@ void loop() {
         delay(10);  // Let serial complete
 #endif
 
-        // LED status: red solid if no time sync, off otherwise
-        if (!timeSync.isSynchronized()) {
-            ledRedSolid();  // Red = waiting for time sync
-        } else {
-            ledOff();
-        }
+        // LED off between events, with a short periodic status flash
+        ledOff();
+        ledStatusFlash(timeSync.isSynchronized());
 
         // Skip deep sleep during boot safe period (allows serial commands)
         bool inBootSafe = (millis() - bootTime) < BOOT_SAFE_PERIOD_MS;
